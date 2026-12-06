@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: minifix
+      POSTGRES_PASSWORD: minifix
+      POSTGRES_DB: minifix
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U minifix -d minifix"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  exchange:
+    build: .
+    command: python -m exchange.acceptor
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://minifix:minifix@postgres:5432/minifix
+      FIX_ACCEPTOR_CFG: config/acceptor.cfg
+      LOG_LEVEL: INFO
+    ports:
+      - "9876:9876"
+
+  client:
+    build: .
+    command: python -m client.initiator
+    depends_on:
+      postgres:
+        condition: service_healthy
+      exchange:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+psycopg://minifix:minifix@postgres:5432/minifix
+      FIX_INITIATOR_CFG: config/initiator.docker.cfg
+      LOG_LEVEL: INFO
+
+volumes:
+  pgdata:
